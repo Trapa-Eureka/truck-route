@@ -66,6 +66,10 @@ def _format_hour(hour: datetime) -> str:
     return hour.strftime("%Y-%m-%dT%H:%M")
 
 
+#: Open-Meteo's minutely limit is a fixed 60 s window; two pauses of 30 s outlast it.
+RATE_LIMIT_PAUSE_SECONDS = 30.0
+
+
 class WeatherClient:
     """Looks up the weather for many (position, ETA) pairs with as few calls as possible."""
 
@@ -236,6 +240,7 @@ class WeatherClient:
             error=WeatherUnavailable,
             timeout=REQUEST_TIMEOUT_SECONDS,
             sleep=self._sleep,
+            rate_limit_pause=RATE_LIMIT_PAUSE_SECONDS,
         )
 
 

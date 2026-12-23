@@ -425,7 +425,8 @@ class TestRetries:
         client, sleeps = make_client(session)
         client.get_weather_at([q(40.0, -90.0)])
         assert len(session.calls) == 2
-        assert sleeps == [1.0]
+        # Open-Meteo's minutely limit lasts up to 60 s, so a 429 waits for the window
+        assert sleeps == [30.0]
 
     def test_gives_up_after_three_attempts_with_growing_pauses(self):
         session = FakeSession(lambda p: FakeResponse(429, {"error": True}))
@@ -433,6 +434,13 @@ class TestRetries:
         with pytest.raises(WeatherUnavailable, match=r"Open-Meteo is not responding \(HTTP 429\)"):
             client.get_weather_at([q(40.0, -90.0)])
         assert len(session.calls) == 3
+        assert sleeps == [30.0, 30.0]  # 60 s in all: the window is over
+
+    def test_server_error_keeps_short_backoff(self):
+        session = FakeSession(lambda p: FakeResponse(503, {}))
+        client, sleeps = make_client(session)
+        with pytest.raises(WeatherUnavailable):
+            client.get_weather_at([q(40.0, -90.0)])
         assert sleeps == [1.0, 2.0]
 
     @pytest.mark.parametrize("status", [500, 502, 503, 504])
