@@ -451,6 +451,33 @@ class TestRetries:
         client.get_weather_at([q(40.0, -90.0)])
         assert sleeps == [60.0]
 
+    def _wait_with(self, headers):
+        answers = [FakeResponse(429, {}, headers=headers), None]
+        session = FakeSession(lambda p: answers.pop(0) or FakeResponse(200, body_for(p)))
+        client, sleeps = make_client(session)
+        client.get_weather_at([q(40.0, -90.0)])
+        return sleeps
+
+    def test_ratelimit_reset_in_seconds_is_waited_out(self):
+        assert self._wait_with({"X-RateLimit-Reset": "17"}) == [17.0]
+
+    def test_ratelimit_reset_as_a_clock_time_is_waited_out(self, monkeypatch):
+        monkeypatch.setattr("trip.http.time.time", lambda: 1_800_000_000.0)
+        assert self._wait_with({"X-RateLimit-Reset": "1800000025"}) == [25.0]
+
+    def test_retry_after_wins_over_ratelimit_reset(self):
+        assert self._wait_with({"Retry-After": "5", "X-RateLimit-Reset": "30"}) == [5.0]
+
+    def test_unusable_retry_after_falls_through_to_ratelimit_reset(self):
+        assert self._wait_with({"Retry-After": "soon", "X-RateLimit-Reset": "9"}) == [9.0]
+
+    def test_huge_ratelimit_reset_is_capped(self):
+        assert self._wait_with({"X-RateLimit-Reset": "3600"}) == [60.0]
+
+    def test_a_clock_time_in_the_past_falls_back_to_default_pause(self, monkeypatch):
+        monkeypatch.setattr("trip.http.time.time", lambda: 1_800_000_000.0)
+        assert self._wait_with({"X-RateLimit-Reset": "1799999990"}) == [30.0]
+
     def test_gives_up_after_three_attempts_with_growing_pauses(self):
         session = FakeSession(lambda p: FakeResponse(429, {"error": True}))
         client, sleeps = make_client(session)

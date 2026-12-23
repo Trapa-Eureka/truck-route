@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any, Callable
 
@@ -15,18 +16,29 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 PASS_STATUSES = (200, 400)
 #: Longest wait taken from a ``Retry-After`` header (a fixed window is at most 60 s).
 MAX_RETRY_AFTER_SECONDS = 60.0
+#: A header value above this is a clock time (seconds since 1970), not a number of seconds.
+_CLOCK_TIME_THRESHOLD = 1_000_000_000
 
 
-def _retry_after(response: Any) -> float | None:
-    """Seconds the ``Retry-After`` header asks for, capped; ``None`` if absent or unusable."""
+def _retry_after(response: Any, now: float | None = None) -> float | None:
+    """Seconds a 429 asks us to wait, capped; ``None`` if no header gives a usable value.
+
+    ``Retry-After`` is read first, then ``X-RateLimit-Reset``. A value that looks like a clock
+    time (seconds since 1970) is turned into the seconds left until then.
+    """
     headers = getattr(response, "headers", None) or {}
-    try:
-        seconds = float(headers.get("Retry-After"))
-    except (TypeError, ValueError):
-        return None
-    if not seconds > 0 or seconds == float("inf"):
-        return None
-    return min(seconds, MAX_RETRY_AFTER_SECONDS)
+    for name in ("Retry-After", "X-RateLimit-Reset"):
+        try:
+            seconds = float(headers.get(name))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(seconds):
+            continue
+        if seconds > _CLOCK_TIME_THRESHOLD:
+            seconds -= time.time() if now is None else now
+        if seconds > 0:
+            return min(seconds, MAX_RETRY_AFTER_SECONDS)
+    return None
 
 
 def get_json(
@@ -44,7 +56,8 @@ def get_json(
 
     Rate limits (429), server errors (5xx) and network failures are retried up to
     ``MAX_ATTEMPTS`` times with a pause that doubles. If ``rate_limit_pause`` is given, the pause
-    after a 429 is the ``Retry-After`` header's value (capped at 60 s) when it has one, else that many
+    after a 429 is the ``Retry-After`` (or ``X-RateLimit-Reset``) header's value (capped at 60 s)
+    when it has one, else that many
     seconds (for limits that reset in a fixed window). Everything else, and running out of
     attempts, raises ``error`` with a message that names ``service``. Messages never contain
     the URL, because it carries API keys.
