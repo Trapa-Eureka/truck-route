@@ -13,6 +13,20 @@ RETRY_BACKOFF_SECONDS = 1.0
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 #: Answers handed back to the caller: success, and "bad request" whose body says why.
 PASS_STATUSES = (200, 400)
+#: Longest wait taken from a ``Retry-After`` header (a fixed window is at most 60 s).
+MAX_RETRY_AFTER_SECONDS = 60.0
+
+
+def _retry_after(response: Any) -> float | None:
+    """Seconds the ``Retry-After`` header asks for, capped; ``None`` if absent or unusable."""
+    headers = getattr(response, "headers", None) or {}
+    try:
+        seconds = float(headers.get("Retry-After"))
+    except (TypeError, ValueError):
+        return None
+    if not seconds > 0 or seconds == float("inf"):
+        return None
+    return min(seconds, MAX_RETRY_AFTER_SECONDS)
 
 
 def get_json(
@@ -30,7 +44,8 @@ def get_json(
 
     Rate limits (429), server errors (5xx) and network failures are retried up to
     ``MAX_ATTEMPTS`` times with a pause that doubles. If ``rate_limit_pause`` is given, the pause
-    after a 429 is that many seconds instead (for limits that reset in a fixed window). Everything else, and running out of
+    after a 429 is the ``Retry-After`` header's value (capped at 60 s) when it has one, else that many
+    seconds (for limits that reset in a fixed window). Everything else, and running out of
     attempts, raises ``error`` with a message that names ``service``. Messages never contain
     the URL, because it carries API keys.
     """
@@ -48,7 +63,7 @@ def get_json(
         if response.status_code in RETRY_STATUSES:
             last_problem = f"HTTP {response.status_code}"
             if response.status_code == 429 and rate_limit_pause:
-                pause = rate_limit_pause
+                pause = _retry_after(response) or rate_limit_pause
             continue
         if response.status_code not in PASS_STATUSES:
             raise error(f"{service} answered with HTTP {response.status_code}.")

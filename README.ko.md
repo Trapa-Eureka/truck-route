@@ -85,6 +85,18 @@
 - heatmap 슬라이더의 0시간은 출발 일시(가장 가까운 정시로 맞춘 값)입니다. 어느 시점의 예보인지 알 수 있도록 슬라이더 옆에 날짜·시각을 함께 표시합니다.
 - heatmap은 **경로와 같은 위험도 척도**를 연속으로 보여줍니다: 풍속·강우·강설 중 가장 나쁜 것을 표의 임계값 사이에 놓은 값이고(적재 규칙 포함), 경로에서 40마일 이내에 약 34마일 간격으로 놓은 격자 지점에 그립니다. heatmap은 슬라이더 시각의 날씨를 모든 곳에 한꺼번에 보여주고, 경로의 색은 트럭이 각 지점에 도착할 때의 날씨입니다. 둘은 서로 다른 질문에 답하므로 같은 장소에서도 다를 수 있습니다.
 
+## 로컬 실행
+
+Python 3.12와 [uv](https://docs.astral.sh/uv/), Node.js가 필요합니다.
+
+1. 저장소 루트에서 `.env.example`을 `.env`로 복사하고 `TOMTOM_API_KEY`(경로·장소 검색, 서버 전용)와 `DJANGO_SECRET_KEY`(긴 임의 문자열)를 채웁니다. `DJANGO_DEBUG=1`은 내 컴퓨터에서만 씁니다.
+2. 지도 전용 TomTom 키를 따로 만들어 `frontend/.env.local`에 `VITE_TOMTOM_MAP_KEY=...`로 넣습니다. 없으면 지도 자리에 안내 문구만 나옵니다. 두 파일 모두 커밋하지 않습니다.
+3. 백엔드(8000번 포트): `cd backend && uv run python manage.py runserver`
+4. 프런트엔드(5173번 포트, `/api`는 8000번으로 프록시)는 두 번째 터미널에서: `cd frontend && npm install && npm run dev`. 백엔드도 켜져 있어야 합니다.
+5. http://localhost:5173 을 열고 분석 버튼을 누릅니다(폼에 시카고 → 덴버가 미리 채워져 있습니다).
+
+테스트와 점검: `cd backend && uv run pytest`(`.env` 불필요), `cd frontend && npm run lint && npm test && npm run build`.
+
 ## 기술 스택
 
 - Frontend: React + TypeScript (Vite) + MapLibre (WebGL 지도)

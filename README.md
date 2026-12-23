@@ -85,6 +85,18 @@ Where the assignment document is silent, these choices were made.
 - Heatmap slider hour 0 is the departure time (rounded to the nearest hour). The date and time are shown next to the slider so it is clear which moment the forecast is for.
 - The heatmap shows **the same risk scale as the routes**, continuously: the worst of wind, rain and snow placed between the table's thresholds, load rules included, on a grid of points about 34 miles apart within 40 miles of the routes. It is the weather at the slider's hour everywhere at once, while a route's colors are the weather when the truck reaches each point, so the two answer different questions and can differ at the same place.
 
+## Run locally
+
+Needs Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node.js.
+
+1. Copy `.env.example` to `.env` in the repository root and fill in `TOMTOM_API_KEY` (routing and place search, server only) and `DJANGO_SECRET_KEY` (any long random string). Use `DJANGO_DEBUG=1` only on your own machine.
+2. Put a separate, map-only TomTom key in `frontend/.env.local` as `VITE_TOMTOM_MAP_KEY=...`. Without it the map area shows a message instead of the map. Never commit either file.
+3. Backend (port 8000): `cd backend && uv run python manage.py runserver`
+4. Frontend (port 5173, `/api` is proxied to 8000), in a second terminal: `cd frontend && npm install && npm run dev`. The backend must be running too.
+5. Open http://localhost:5173 and press the analyze button (the form starts filled in with Chicago to Denver).
+
+Tests and checks: `cd backend && uv run pytest` (no `.env` needed) and `cd frontend && npm run lint && npm test && npm run build`.
+
 ## Tech stack
 
 - Frontend: React + TypeScript (Vite) + MapLibre (WebGL map)

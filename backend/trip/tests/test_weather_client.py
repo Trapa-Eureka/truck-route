@@ -22,8 +22,9 @@ UNITS = {
 
 
 class FakeResponse:
-    def __init__(self, status_code=200, body=None, not_json=False):
+    def __init__(self, status_code=200, body=None, not_json=False, headers=None):
         self.status_code = status_code
+        self.headers = headers or {}
         self._body = body
         self._not_json = not_json
 
@@ -427,6 +428,28 @@ class TestRetries:
         assert len(session.calls) == 2
         # Open-Meteo's minutely limit lasts up to 60 s, so a 429 waits for the window
         assert sleeps == [30.0]
+
+    def test_rate_limit_waits_as_long_as_retry_after_says(self):
+        answers = [FakeResponse(429, {}, headers={"Retry-After": "12"}), None]
+        session = FakeSession(lambda p: answers.pop(0) or FakeResponse(200, body_for(p)))
+        client, sleeps = make_client(session)
+        client.get_weather_at([q(40.0, -90.0)])
+        assert sleeps == [12.0]
+
+    @pytest.mark.parametrize("value", ["soon", "-5", "0", "nan", "inf", "Wed, 21 Oct 2026 07:28:00 GMT", ""])
+    def test_unusable_retry_after_falls_back_to_default_pause(self, value):
+        answers = [FakeResponse(429, {}, headers={"Retry-After": value}), None]
+        session = FakeSession(lambda p: answers.pop(0) or FakeResponse(200, body_for(p)))
+        client, sleeps = make_client(session)
+        client.get_weather_at([q(40.0, -90.0)])
+        assert sleeps == [30.0]
+
+    def test_huge_retry_after_is_capped(self):
+        answers = [FakeResponse(429, {}, headers={"Retry-After": "3600"}), None]
+        session = FakeSession(lambda p: answers.pop(0) or FakeResponse(200, body_for(p)))
+        client, sleeps = make_client(session)
+        client.get_weather_at([q(40.0, -90.0)])
+        assert sleeps == [60.0]
 
     def test_gives_up_after_three_attempts_with_growing_pauses(self):
         session = FakeSession(lambda p: FakeResponse(429, {"error": True}))
